@@ -1,0 +1,93 @@
+input_boolean:
+  test_luce_bagno_backing:
+    name: Test luce bagno backing
+  test_ventola_backing:
+    name: Test ventola backing
+
+input_select:
+  test_luce_bagno_fault:
+    name: Test luce bagno fault
+    options: [ok, ignore, unavailable, error]
+  test_ventola_fault:
+    name: Test ventola fault
+    options: [ok, ignore, unavailable, error]
+
+template:
+  - switch:
+      - name: Test luce bagno
+        state: "{{ is_state('input_boolean.test_luce_bagno_backing', 'on') }}"
+        availability: "{{ not is_state('input_select.test_luce_bagno_fault', 'unavailable') }}"
+        turn_on:
+          - if: "{{ is_state('input_select.test_luce_bagno_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_luce_bagno_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_luce_bagno_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.test_luce_bagno_backing
+        turn_off:
+          - if: "{{ is_state('input_select.test_luce_bagno_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_luce_bagno_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_luce_bagno_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.test_luce_bagno_backing
+      - name: Test ventola
+        state: "{{ is_state('input_boolean.test_ventola_backing', 'on') }}"
+        availability: "{{ not is_state('input_select.test_ventola_fault', 'unavailable') }}"
+        turn_on:
+          - if: "{{ is_state('input_select.test_ventola_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_ventola_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_ventola_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.test_ventola_backing
+        turn_off:
+          - if: "{{ is_state('input_select.test_ventola_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_ventola_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_ventola_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.test_ventola_backing
+
+automation:
+  - id: test_toilet_fan
+    alias: Test toilet fan
+    use_blueprint:
+      path: venom/toilet_fan.yaml
+      input:
+        switch: switch.test_luce_bagno
+        fan: switch.test_ventola
+        light_time:
+          hours: 0
+          minutes: 0
+          seconds: 3
+        fan_time:
+          hours: 0
+          minutes: 0
+          seconds: 4
+        max_attempts: 3
+        confirm_timeout: 1
