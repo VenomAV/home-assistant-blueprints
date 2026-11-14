@@ -1,0 +1,55 @@
+input_boolean:
+  test_luce_backing:
+    name: Test luce backing
+
+input_select:
+  test_luce_fault:
+    name: Test luce fault
+    options: [ok, ignore, unavailable, error]
+
+template:
+  - switch:
+      - name: Test luce
+        state: "{{ is_state('input_boolean.test_luce_backing', 'on') }}"
+        availability: "{{ not is_state('input_select.test_luce_fault', 'unavailable') }}"
+        turn_on:
+          - if: "{{ is_state('input_select.test_luce_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_luce_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_luce_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.test_luce_backing
+        turn_off:
+          - if: "{{ is_state('input_select.test_luce_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_luce_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_luce_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.test_luce_backing
+
+automation:
+  - id: test_light_with_timer
+    alias: Test light with timer
+    use_blueprint:
+      path: venom/light_with_timer.yaml
+      input:
+        switch: switch.test_luce
+        delay:
+          hours: 0
+          minutes: 0
+          seconds: 4
+        toggle_window: 2
+        max_attempts: 3
+        confirm_timeout: 1

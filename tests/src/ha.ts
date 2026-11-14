@@ -16,7 +16,7 @@ export type Notification = { notification_id: string; title: string | null; mess
 
 export type LogbookEntry = { when: string; name: string; message?: string; entity_id?: string; state?: string };
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function compose(...args: string[]) {
   execFileSync("docker", ["compose", ...args], { cwd: import.meta.dirname + "/..", stdio: "ignore" });

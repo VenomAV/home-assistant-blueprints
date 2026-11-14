@@ -1,0 +1,108 @@
+blueprint:
+  name: Light with timer
+  description: Turn a light off after a delay, unless it is switched off and on again quickly
+  domain: automation
+  input:
+    switch:
+      name: Light
+      selector:
+        entity:
+          filter:
+            - domain:
+                - switch
+                - light
+    delay:
+      name: Delay
+      default:
+        hours: 0
+        minutes: 15
+        seconds: 0
+      selector:
+        duration: {}
+    toggle_window:
+      name: Toggle window
+      description: Turning the light off and on again within this many seconds keeps it on
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 30
+          unit_of_measurement: s
+    resilience:
+      name: Resilience
+      collapsed: true
+      input:
+        max_attempts:
+          name: Max attempts
+          default: 3
+          selector:
+            number:
+              min: 1
+              max: 10
+        confirm_timeout:
+          name: Confirm timeout
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: s
+
+mode: restart
+
+triggers:
+  - trigger: state
+    entity_id: !input switch
+    to: "on"
+    for: !input delay
+    id: expired
+  - trigger: homeassistant
+    event: start
+    id: start
+
+variables:
+  target_entity: !input switch
+  toggle_window: !input toggle_window
+  max_attempts: !input max_attempts
+  confirm_timeout: !input confirm_timeout
+
+actions:
+  - if: "{{ trigger.id == 'start' }}"
+    then:
+      - if: "{{ not is_state(target_entity, 'on') }}"
+        then:
+          - stop: Light is not on
+      - wait_template: "{{ not is_state(target_entity, 'on') }}"
+        timeout: !input delay
+      - if: "{{ wait.completed }}"
+        then:
+          - stop: Light changed before the delay expired
+    else:
+      - if: >
+          {{ trigger.from_state.state == 'off'
+             and (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds() < toggle_window
+             and trigger.from_state.context.parent_id is none }}
+        then:
+          - stop: Light switched off and on again, keeping it on
+  - repeat:
+      sequence:
+        - action: homeassistant.turn_off
+          target:
+            entity_id: "{{ target_entity }}"
+          continue_on_error: true
+        - wait_template: "{{ is_state(target_entity, 'off') }}"
+          timeout: "{{ confirm_timeout }}"
+      until:
+        - "{{ is_state(target_entity, 'off') or repeat.index >= max_attempts }}"
+  - if: "{{ not is_state(target_entity, 'off') }}"
+    then:
+      - action: persistent_notification.create
+        data:
+          notification_id: "{{ this.entity_id }}"
+          title: Command failed
+          message: "turn_off on {{ target_entity }} failed after {{ max_attempts | int }} attempts"
+      - action: logbook.log
+        data:
+          name: "{{ this.attributes.friendly_name }}"
+          message: "turn_off failed after {{ max_attempts | int }} attempts"
+          entity_id: "{{ target_entity }}"

@@ -4,6 +4,8 @@ homeassistant:
 frontend:
 api:
 logbook:
+recorder:
+  commit_interval: 0
 automation:
 
 logger:
