@@ -1,0 +1,10 @@
+homeassistant:
+  packages: !include_dir_named packages
+
+frontend:
+api:
+logbook:
+automation:
+
+logger:
+  default: warning

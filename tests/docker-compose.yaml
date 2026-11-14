@@ -1,0 +1,13 @@
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.9.4
+    ports:
+      - "18123:8123"
+    volumes:
+      - config:/config
+      - ./config/configuration.yaml:/config/configuration.yaml:ro
+      - ./config/packages:/config/packages:ro
+      - ../automation:/config/blueprints/automation/venom:ro
+
+volumes:
+  config:
