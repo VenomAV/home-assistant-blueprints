@@ -1,0 +1,71 @@
+input_boolean:
+  test_heater:
+    name: Test heater
+  test_manual:
+    name: Test manual
+  test_heater_2:
+    name: Test heater 2
+  test_manual_2:
+    name: Test manual 2
+
+input_number:
+  test_temperature:
+    name: Test temperature
+    min: 0
+    max: 40
+    initial: 20
+
+schedule:
+  test_schedule:
+    name: Test schedule
+  test_schedule_2:
+    name: Test schedule 2
+
+template:
+  - sensor:
+      - name: Test temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state: "{{ states('input_number.test_temperature') }}"
+
+climate:
+  - platform: generic_thermostat
+    name: Test thermostat
+    heater: input_boolean.test_heater
+    target_sensor: sensor.test_temperature
+    home_temp: 21
+    sleep_temp: 17
+    eco_temp: 19
+  - platform: generic_thermostat
+    name: Test thermostat 2
+    heater: input_boolean.test_heater_2
+    target_sensor: sensor.test_temperature
+    home_temp: 21
+    sleep_temp: 17
+    eco_temp: 19
+
+automation:
+  - id: test_thermostat_schedule
+    alias: Test thermostat schedule
+    use_blueprint:
+      path: venom/thermostat_schedule.yaml
+      input:
+        thermostat: climate.test_thermostat
+        manual_switch: input_boolean.test_manual
+        schedule: schedule.test_schedule
+        on_mode: home
+        off_mode: sleep
+        max_attempts: 3
+        confirm_timeout: 1
+  - id: test_thermostat_schedule_unsupported
+    alias: Test thermostat schedule unsupported
+    use_blueprint:
+      path: venom/thermostat_schedule.yaml
+      input:
+        thermostat: climate.test_thermostat_2
+        manual_switch: input_boolean.test_manual_2
+        schedule: schedule.test_schedule_2
+        on_mode: boost
+        off_mode: sleep
+        max_attempts: 3
+        confirm_timeout: 1
