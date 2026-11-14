@@ -49,7 +49,7 @@ test("light turned off before light_time leaves the fan off", async () => {
 test("fan turns off fan_time after the light is turned off", async () => {
   await light.turnOn();
   await waitForState(fan.entity, isOn, LIGHT_TIME + 2_000);
-  await sleep(500);
+  await sleep(2_000);
   await light.turnOff();
   await expectStateFor(fan.entity, isOn, FAN_TIME - 500);
   await waitForState(fan.entity, isOff, 2_000);
