@@ -3,10 +3,28 @@ My blueprints for Home Assistant
 
 ## How to use
 
-In your Home Assistant server, using add-ons like "Terminal & SSH" or "Studio Code Server", follow these steps:
+Clone this repository once inside your Home Assistant configuration folder and link the blueprints you want: updating them later is just a `git pull`.
 
-1. clone this repository in `/config/git_repositories`
-1. create a folder `venom`, or whatever you like, in `/config/blueprints/automation`
-1. link the blueprints you would like to use from the cloned repository to the folder previously created, e.g.:
+Open a shell on your Home Assistant server, for example with the "Terminal & SSH" or "Studio Code Server" add-on, and move to the configuration folder (`/config`, or `/homeassistant` in some add-ons). Then:
 
-   `ln -s /config/git_repositories/home-assistant-blueprints/automation/camera_telegram_notifications.yaml /config/blueprints/automation/venom/camera_telegram_notifications.yaml`
+```bash
+git clone https://github.com/VenomAV/home-assistant-blueprints.git git_repositories/home-assistant-blueprints
+mkdir -p blueprints/automation/venom
+cd blueprints/automation/venom
+ln -s ../../../git_repositories/home-assistant-blueprints/automation/camera_telegram_notifications.yaml .
+```
+
+Repeat the last command for each blueprint you want to use. `venom` is just a folder name: pick whatever you like.
+
+Two things to keep in mind:
+
+- **Link each file, not the folder.** Home Assistant lists blueprint files that are symlinks, but it does not follow a symlinked folder.
+- **Keep the links relative.** The configuration folder is `/config` for Home Assistant itself but can be mounted under a different path in add-ons, so an absolute link created from an add-on may point nowhere.
+
+## How to update
+
+```bash
+git -C git_repositories/home-assistant-blueprints pull
+```
+
+Then reload the automations (Developer tools → YAML → Automations) so they pick up the new version of the blueprints.
