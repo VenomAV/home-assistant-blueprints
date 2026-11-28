@@ -1,6 +1,6 @@
 services:
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.9.4
+    image: ghcr.io/home-assistant/home-assistant:2026.11.3
     ports:
       - "18123:8123"
     volumes:

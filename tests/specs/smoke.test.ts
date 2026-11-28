@@ -3,7 +3,7 @@ import { callService, getConfig, getState, notifications, waitForState } from ".
 
 test("home assistant responds with the pinned version", async () => {
   const config = await getConfig();
-  expect(config.version).toBe("2026.9.4");
+  expect(config.version).toBe("2026.11.3");
   expect(config.state).toBe("RUNNING");
 });
 
