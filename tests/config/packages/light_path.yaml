@@ -1,0 +1,152 @@
+input_boolean:
+  test_path_a_backing:
+    name: Test path a backing
+  test_path_b_backing:
+    name: Test path b backing
+  test_path_c_backing:
+    name: Test path c backing
+
+input_select:
+  test_path_a_fault:
+    name: Test path a fault
+    options: [ok, ignore, unavailable, error]
+  test_path_b_fault:
+    name: Test path b fault
+    options: [ok, ignore, unavailable, error]
+  test_path_c_fault:
+    name: Test path c fault
+    options: [ok, ignore, unavailable, error]
+
+template:
+  - switch:
+      - name: Test path a
+        state: "{{ is_state('input_boolean.test_path_a_backing', 'on') }}"
+        availability: "{{ not is_state('input_select.test_path_a_fault', 'unavailable') }}"
+        turn_on:
+          - if: "{{ is_state('input_select.test_path_a_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_path_a_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_path_a_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.test_path_a_backing
+        turn_off:
+          - if: "{{ is_state('input_select.test_path_a_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_path_a_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_path_a_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.test_path_a_backing
+      - name: Test path b
+        state: "{{ is_state('input_boolean.test_path_b_backing', 'on') }}"
+        availability: "{{ not is_state('input_select.test_path_b_fault', 'unavailable') }}"
+        turn_on:
+          - if: "{{ is_state('input_select.test_path_b_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_path_b_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_path_b_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.test_path_b_backing
+        turn_off:
+          - if: "{{ is_state('input_select.test_path_b_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_path_b_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_path_b_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.test_path_b_backing
+      - name: Test path c
+        state: "{{ is_state('input_boolean.test_path_c_backing', 'on') }}"
+        availability: "{{ not is_state('input_select.test_path_c_fault', 'unavailable') }}"
+        turn_on:
+          - if: "{{ is_state('input_select.test_path_c_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_path_c_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_path_c_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: input_boolean.test_path_c_backing
+        turn_off:
+          - if: "{{ is_state('input_select.test_path_c_fault', 'error') }}"
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.test_path_c_fault
+                data:
+                  option: invalid
+          - if: "{{ is_state('input_select.test_path_c_fault', 'ok') }}"
+            then:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: input_boolean.test_path_c_backing
+
+script:
+  test_light_path:
+    alias: Test light path
+    use_blueprint:
+      path: venom/light_path.yaml
+      input:
+        steps:
+          - entity: switch.test_path_a
+            travel_time:
+              seconds: 2
+          - entity: switch.test_path_b
+            travel_time:
+              seconds: 3
+          - entity: switch.test_path_c
+            travel_time:
+              seconds: 2
+        overlap:
+          hours: 0
+          minutes: 0
+          seconds: 1
+        max_attempts: 3
+        confirm_timeout: 1
+  test_light_path_short_travel:
+    alias: Test light path short travel
+    use_blueprint:
+      path: venom/light_path.yaml
+      input:
+        steps:
+          - entity: switch.test_path_a
+            travel_time:
+              seconds: 1
+          - entity: switch.test_path_b
+            travel_time:
+              seconds: 1
+          - entity: switch.test_path_c
+            travel_time:
+              seconds: 3
+        overlap:
+          hours: 0
+          minutes: 0
+          seconds: 2
+        max_attempts: 3
+        confirm_timeout: 1

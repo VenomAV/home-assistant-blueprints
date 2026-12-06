@@ -1,0 +1,128 @@
+blueprint:
+  name: Light path
+  description: Light a path one light after another, turning each light off once the next one has been on for the overlap time
+  domain: script
+  input:
+    steps:
+      name: Steps
+      description: >
+        The lights along the path, in order. Travel time is how long it takes to reach the next light, counted from when
+        this one turns on; for the last light, how long it stays on.
+      selector:
+        object:
+          multiple: true
+          label_field: entity
+          description_field: travel_time
+          fields:
+            entity:
+              label: Light
+              required: true
+              selector:
+                entity:
+                  filter:
+                    - domain:
+                        - switch
+                        - light
+            travel_time:
+              label: Travel time
+              selector:
+                duration: {}
+    overlap:
+      name: Overlap
+      description: How long two consecutive lights stay on together
+      default:
+        hours: 0
+        minutes: 0
+        seconds: 4
+      selector:
+        duration: {}
+    resilience:
+      name: Resilience
+      collapsed: true
+      input:
+        max_attempts:
+          name: Max attempts
+          default: 3
+          selector:
+            number:
+              min: 1
+              max: 10
+        confirm_timeout:
+          name: Confirm timeout
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: s
+
+mode: restart
+
+variables:
+  steps: !input steps
+  overlap: !input overlap
+  overlap_seconds: >
+    {{ (overlap.days | default(0)) * 86400 + (overlap.hours | default(0)) * 3600
+       + (overlap.minutes | default(0)) * 60 + (overlap.seconds | default(0)) }}
+  travel_seconds: >
+    {% set ns = namespace(out=[]) %}
+    {% for step in steps %}
+      {% set t = step.travel_time | default({}) %}
+      {% set ns.out = ns.out + [(t.days | default(0)) * 86400 + (t.hours | default(0)) * 3600
+                                + (t.minutes | default(0)) * 60 + (t.seconds | default(0))] %}
+    {% endfor %}
+    {{ ns.out }}
+  max_attempts: !input max_attempts
+  confirm_timeout: !input confirm_timeout
+
+sequence:
+  - repeat:
+      for_each: "{{ range(steps | length + 1) | list }}"
+      sequence:
+        - variables:
+            index: "{{ repeat.item }}"
+            step_start: "{{ now().timestamp() }}"
+            commands: >
+              {% set ns = namespace(out=[]) %}
+              {% if index < steps | length %}
+                {% set ns.out = [{'entity': steps[index].entity, 'to': 'on', 'at': 0}] %}
+              {% endif %}
+              {% if index > 0 %}
+                {% set ns.out = ns.out + [{'entity': steps[index - 1].entity, 'to': 'off',
+                                           'at': overlap_seconds if index < steps | length else 0}] %}
+              {% endif %}
+              {{ ns.out }}
+        - repeat:
+            for_each: "{{ commands }}"
+            sequence:
+              - variables:
+                  entity: "{{ repeat.item.entity }}"
+                  desired: "{{ repeat.item.to }}"
+              - delay:
+                  seconds: "{{ [0, step_start + repeat.item.at - now().timestamp()] | max }}"
+              - repeat:
+                  sequence:
+                    - action: "homeassistant.turn_{{ desired }}"
+                      target:
+                        entity_id: "{{ entity }}"
+                      continue_on_error: true
+                    - wait_template: "{{ is_state(entity, desired) }}"
+                      timeout: "{{ confirm_timeout }}"
+                  until:
+                    - "{{ is_state(entity, desired) or repeat.index >= max_attempts }}"
+              - if: "{{ not is_state(entity, desired) }}"
+                then:
+                  - action: persistent_notification.create
+                    data:
+                      notification_id: "{{ this.entity_id }}"
+                      title: Command failed
+                      message: "turn_{{ desired }} on {{ entity }} failed after {{ max_attempts | int }} attempts"
+                  - action: logbook.log
+                    data:
+                      name: "{{ this.attributes.friendly_name }}"
+                      message: "turn_{{ desired }} failed after {{ max_attempts | int }} attempts"
+                      entity_id: "{{ entity }}"
+        - if: "{{ index < steps | length }}"
+          then:
+            - delay:
+                seconds: "{{ [0, step_start + travel_seconds[index] - now().timestamp()] | max }}"

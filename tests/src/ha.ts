@@ -107,6 +107,14 @@ export const waitIdle = (automation: string, timeoutMs = 30_000) =>
 export const logbookEntries = (entityId: string, since: Date) =>
   request("GET", `/api/logbook/${since.toISOString()}?entity=${entityId}`) as Promise<LogbookEntry[]>;
 
+export async function stateChanges(entityId: string, since: Date) {
+  const [states = []] = (await request(
+    "GET",
+    `/api/history/period/${since.toISOString()}?filter_entity_id=${entityId}&minimal_response&no_attributes`,
+  )) as { state: string; last_changed: string }[][];
+  return states.slice(1).map((s) => ({ state: s.state, at: Date.parse(s.last_changed) }));
+}
+
 export const notifications = () => wsCommand(token(), { type: "persistent_notification/get" }) as Promise<Notification[]>;
 
 export const dismissNotifications = () => callService("persistent_notification", "dismiss_all");

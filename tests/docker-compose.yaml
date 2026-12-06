@@ -8,6 +8,7 @@ services:
       - ./config/configuration.yaml:/config/configuration.yaml:ro
       - ./config/packages:/config/packages:ro
       - ../automation:/config/blueprints/automation/venom:ro
+      - ../script:/config/blueprints/script/venom:ro
 
 volumes:
   config:
