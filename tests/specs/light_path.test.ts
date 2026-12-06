@@ -1,6 +1,15 @@
 import { beforeEach, expect, test } from "vitest";
 import { fakeSwitch } from "../src/fake-switch.ts";
-import { callService, dismissNotifications, notifications, sleep, stateChanges, waitIdle } from "../src/ha.ts";
+import {
+  callService,
+  dismissNotifications,
+  getState,
+  notifications,
+  sleep,
+  stateChangesAfter,
+  waitIdle,
+  type State,
+} from "../src/ha.ts";
 
 const SCRIPT = "script.test_light_path";
 const SHORT_TRAVEL_SCRIPT = "script.test_light_path_short_travel";
@@ -9,17 +18,20 @@ const lights = { a: fakeSwitch("test_path_a"), b: fakeSwitch("test_path_b"), c: 
 
 type Event = [label: string, at: number];
 
-async function run(script: string) {
-  const since = new Date();
+type Run = { since: number; before: State[] };
+
+async function run(script: string): Promise<Run> {
+  const before = await Promise.all(Object.values(lights).map((light) => getState(light.entity)));
+  const since = Date.now();
   await callService("script", "turn_on", { entity_id: script });
-  return since;
+  return { since, before };
 }
 
-async function timeline(since: Date): Promise<Event[]> {
+async function timeline({ since, before }: Run): Promise<Event[]> {
+  const names = Object.keys(lights);
   const events: Event[] = [];
-  for (const [name, light] of Object.entries(lights))
-    for (const change of await stateChanges(light.entity, since))
-      events.push([`${name} ${change.state}`, change.at - since.getTime()]);
+  for (const [i, state] of before.entries())
+    for (const change of await stateChangesAfter(state)) events.push([`${names[i]} ${change.state}`, change.at - since]);
   return events.sort((x, y) => x[1] - y[1]);
 }
 
@@ -69,16 +81,16 @@ test("a starting light already on stays on until the overlap ends", async () => 
   ]);
 });
 
-test("a travel time shorter than the overlap moves on as soon as the overlap ends", async () => {
+test("travel times shorter than the overlap keep their pace while previous lights turn off later", async () => {
   const since = await run(SHORT_TRAVEL_SCRIPT);
   await waitIdle(SHORT_TRAVEL_SCRIPT);
   expectTimeline(await timeline(since), [
     ["a on", 0],
-    ["b on", 1_000],
-    ["a off", 3_000],
-    ["c on", 3_000],
-    ["b off", 5_000],
-    ["c off", 6_000],
+    ["b on", 0],
+    ["c on", 1_000],
+    ["a off", 2_000],
+    ["b off", 3_000],
+    ["c off", 4_000],
   ]);
 });
 

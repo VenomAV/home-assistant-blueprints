@@ -72,57 +72,48 @@ variables:
                                 + (t.minutes | default(0)) * 60 + (t.seconds | default(0))] %}
     {% endfor %}
     {{ ns.out }}
+  events: >
+    {% set ns = namespace(at=0, out=[]) %}
+    {% for step in steps %}
+      {% set ns.out = ns.out + [{'entity': step.entity, 'to': 'on', 'at': ns.at, 'order': 0}] %}
+      {% set ns.at = ns.at + travel_seconds[loop.index0] %}
+      {% set ns.out = ns.out + [{'entity': step.entity, 'to': 'off', 'order': 1,
+                                 'at': ns.at if loop.last else ns.at + overlap_seconds}] %}
+    {% endfor %}
+    {{ ns.out | sort(attribute='order') | sort(attribute='at') }}
   max_attempts: !input max_attempts
   confirm_timeout: !input confirm_timeout
 
 sequence:
+  - variables:
+      start: "{{ now().timestamp() }}"
   - repeat:
-      for_each: "{{ range(steps | length + 1) | list }}"
+      for_each: "{{ events }}"
       sequence:
         - variables:
-            index: "{{ repeat.item }}"
-            step_start: "{{ now().timestamp() }}"
-            commands: >
-              {% set ns = namespace(out=[]) %}
-              {% if index < steps | length %}
-                {% set ns.out = [{'entity': steps[index].entity, 'to': 'on', 'at': 0}] %}
-              {% endif %}
-              {% if index > 0 %}
-                {% set ns.out = ns.out + [{'entity': steps[index - 1].entity, 'to': 'off',
-                                           'at': overlap_seconds if index < steps | length else 0}] %}
-              {% endif %}
-              {{ ns.out }}
+            entity: "{{ repeat.item.entity }}"
+            desired: "{{ repeat.item.to }}"
+        - delay:
+            seconds: "{{ [0, start + repeat.item.at - now().timestamp()] | max }}"
         - repeat:
-            for_each: "{{ commands }}"
             sequence:
-              - variables:
-                  entity: "{{ repeat.item.entity }}"
-                  desired: "{{ repeat.item.to }}"
-              - delay:
-                  seconds: "{{ [0, step_start + repeat.item.at - now().timestamp()] | max }}"
-              - repeat:
-                  sequence:
-                    - action: "homeassistant.turn_{{ desired }}"
-                      target:
-                        entity_id: "{{ entity }}"
-                      continue_on_error: true
-                    - wait_template: "{{ is_state(entity, desired) }}"
-                      timeout: "{{ confirm_timeout }}"
-                  until:
-                    - "{{ is_state(entity, desired) or repeat.index >= max_attempts }}"
-              - if: "{{ not is_state(entity, desired) }}"
-                then:
-                  - action: persistent_notification.create
-                    data:
-                      notification_id: "{{ this.entity_id }}"
-                      title: Command failed
-                      message: "turn_{{ desired }} on {{ entity }} failed after {{ max_attempts | int }} attempts"
-                  - action: logbook.log
-                    data:
-                      name: "{{ this.attributes.friendly_name }}"
-                      message: "turn_{{ desired }} failed after {{ max_attempts | int }} attempts"
-                      entity_id: "{{ entity }}"
-        - if: "{{ index < steps | length }}"
+              - action: "homeassistant.turn_{{ desired }}"
+                target:
+                  entity_id: "{{ entity }}"
+                continue_on_error: true
+              - wait_template: "{{ is_state(entity, desired) }}"
+                timeout: "{{ confirm_timeout }}"
+            until:
+              - "{{ is_state(entity, desired) or repeat.index >= max_attempts }}"
+        - if: "{{ not is_state(entity, desired) }}"
           then:
-            - delay:
-                seconds: "{{ [0, step_start + travel_seconds[index] - now().timestamp()] | max }}"
+            - action: persistent_notification.create
+              data:
+                notification_id: "{{ this.entity_id }}"
+                title: Command failed
+                message: "turn_{{ desired }} on {{ entity }} failed after {{ max_attempts | int }} attempts"
+            - action: logbook.log
+              data:
+                name: "{{ this.attributes.friendly_name }}"
+                message: "turn_{{ desired }} failed after {{ max_attempts | int }} attempts"
+                entity_id: "{{ entity }}"

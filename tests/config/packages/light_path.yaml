@@ -136,8 +136,6 @@ script:
       input:
         steps:
           - entity: switch.test_path_a
-            travel_time:
-              seconds: 1
           - entity: switch.test_path_b
             travel_time:
               seconds: 1
