@@ -1,6 +1,6 @@
 blueprint:
   name: Thermostat schedule
-  description: Set the thermostat preset from a schedule, unless manual mode is on. Changing the preset by hand turns manual mode on.
+  description: Set the thermostat preset from a schedule, unless manual mode is on. Changing the preset by hand turns manual mode on; setting it back to the scheduled preset turns it off.
   domain: automation
   input:
     thermostat:
@@ -90,18 +90,24 @@ variables:
 actions:
   - if: "{{ trigger.id == 'preset' }}"
     then:
-      - if: >
-          {% set invalid = ['unavailable', 'unknown'] %}
-          {% set new_preset = trigger.to_state.attributes.preset_mode | default(none) %}
-          {{ is_state(manual_entity, 'off')
-             and trigger.from_state is not none and trigger.from_state.state not in invalid
-             and trigger.to_state is not none and trigger.to_state.state not in invalid
-             and new_preset not in [none, 'none']
-             and new_preset != expected }}
-        then:
-          - action: input_boolean.turn_on
-            target:
-              entity_id: "{{ manual_entity }}"
+      - variables:
+          new_preset: "{{ trigger.to_state.attributes.preset_mode | default(none) if trigger.to_state is not none else none }}"
+          valid_change: >
+            {% set invalid = ['unavailable', 'unknown'] %}
+            {{ trigger.from_state is not none and trigger.from_state.state not in invalid
+               and trigger.to_state is not none and trigger.to_state.state not in invalid
+               and new_preset not in [none, 'none'] }}
+      - choose:
+          - conditions: "{{ valid_change and is_state(manual_entity, 'off') and new_preset != expected }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id: "{{ manual_entity }}"
+          - conditions: "{{ valid_change and is_state(manual_entity, 'on') and new_preset == expected }}"
+            sequence:
+              - action: input_boolean.turn_off
+                target:
+                  entity_id: "{{ manual_entity }}"
       - stop: Preset changed
   - condition: "{{ trigger.id in ['schedule', 'manual_off', 'start'] and is_state(manual_entity, 'off') }}"
   - repeat:

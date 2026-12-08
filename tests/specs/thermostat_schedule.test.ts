@@ -87,6 +87,14 @@ test("setting the preset by hand to the expected value keeps automatic mode", as
   await expectStateFor(main.manual, isOff, 2_000);
 });
 
+test("setting the preset by hand back to the expected value deactivates manual mode", async () => {
+  await setPreset(main.thermostat, "eco");
+  await waitForState(main.manual, isOn, 3_000);
+  await setPreset(main.thermostat, "sleep");
+  await waitForState(main.manual, isOff, 3_000);
+  await expectStateFor(main.thermostat, preset("sleep"), 1_000);
+});
+
 test("thermostat coming back from unavailable keeps automatic mode", async () => {
   const before = await getState(main.thermostat);
   await setState(main.thermostat, "unavailable");
