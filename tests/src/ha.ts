@@ -107,16 +107,23 @@ export const waitIdle = (automation: string, timeoutMs = 30_000) =>
 export const logbookEntries = (entityId: string, since: Date) =>
   request("GET", `/api/logbook/${since.toISOString()}?entity=${entityId}`) as Promise<LogbookEntry[]>;
 
-export async function stateChangesAfter(before: State) {
+export async function stateChangesAfter(before: State, timeoutMs = 5_000) {
   const after = Date.parse(before.last_changed);
   const start = new Date(after - 1_000).toISOString();
-  const [states = []] = (await request(
-    "GET",
-    `/api/history/period/${start}?filter_entity_id=${before.entity_id}&minimal_response&no_attributes`,
-  )) as { state: string; last_changed: string }[][];
-  return states
-    .map((s) => ({ state: s.state, at: Date.parse(s.last_changed) }))
-    .filter((s) => s.at > after);
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    const current = Date.parse((await getState(before.entity_id)).last_changed);
+    const [states = []] = (await request(
+      "GET",
+      `/api/history/period/${start}?filter_entity_id=${before.entity_id}&minimal_response&no_attributes`,
+    )) as { state: string; last_changed: string }[][];
+    const changes = states
+      .map((s) => ({ state: s.state, at: Date.parse(s.last_changed) }))
+      .filter((s) => s.at > after);
+    if ((changes.at(-1)?.at ?? after) === current) return changes;
+    if (Date.now() > deadline) throw new Error(`history of ${before.entity_id} did not catch up within ${timeoutMs} ms`);
+    await sleep(100);
+  }
 }
 
 export const notifications = () => wsCommand(token(), { type: "persistent_notification/get" }) as Promise<Notification[]>;
