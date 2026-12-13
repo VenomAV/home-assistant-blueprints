@@ -1,0 +1,121 @@
+blueprint:
+  name: Blink lights
+  description: >
+    Blink lights to get the attention of whoever is in the room, then leave each light as it was. Calls made while the
+    lights are blinking are ignored.
+  domain: script
+  input:
+    lights:
+      name: Lights
+      description: Lights that are unavailable when the script starts are left out
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - domain:
+                - switch
+                - light
+    blinks:
+      name: Blinks
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 10
+    interval:
+      name: Interval
+      description: How long each light stays in each state while blinking
+      default:
+        hours: 0
+        minutes: 0
+        seconds: 1
+      selector:
+        duration: {}
+    resilience:
+      name: Resilience
+      collapsed: true
+      input:
+        max_attempts:
+          name: Max attempts
+          default: 3
+          selector:
+            number:
+              min: 1
+              max: 10
+        confirm_timeout:
+          name: Confirm timeout
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              unit_of_measurement: s
+
+mode: single
+max_exceeded: silent
+
+variables:
+  lights: !input lights
+  blinks: !input blinks
+  interval: !input interval
+  interval_seconds: >
+    {{ (interval.days | default(0)) * 86400 + (interval.hours | default(0)) * 3600
+       + (interval.minutes | default(0)) * 60 + (interval.seconds | default(0)) }}
+  max_attempts: !input max_attempts
+  confirm_timeout: !input confirm_timeout
+
+sequence:
+  - variables:
+      start: "{{ now().timestamp() }}"
+      initial: >
+        {% set ns = namespace(out=[]) %}
+        {% for entity in ([lights] if lights is string else lights) if states(entity) in ['on', 'off'] %}
+          {% set ns.out = ns.out + [{'entity': entity, 'state': states(entity)}] %}
+        {% endfor %}
+        {{ ns.out }}
+  - repeat:
+      count: "{{ blinks * 2 }}"
+      sequence:
+        - delay:
+            seconds: "{{ [0, start + (repeat.index - 1) * interval_seconds - now().timestamp()] | max }}"
+        - variables:
+            restoring: "{{ repeat.index is even }}"
+        - repeat:
+            for_each: "{{ initial }}"
+            sequence:
+              - action: >
+                  homeassistant.turn_{{ repeat.item.state if restoring
+                                        else ('off' if repeat.item.state == 'on' else 'on') }}
+                target:
+                  entity_id: "{{ repeat.item.entity }}"
+                continue_on_error: true
+  - repeat:
+      for_each: "{{ initial }}"
+      sequence:
+        - variables:
+            entity: "{{ repeat.item.entity }}"
+            desired: "{{ repeat.item.state }}"
+        - repeat:
+            sequence:
+              - if: "{{ repeat.index > 1 }}"
+                then:
+                  - action: "homeassistant.turn_{{ desired }}"
+                    target:
+                      entity_id: "{{ entity }}"
+                    continue_on_error: true
+              - wait_template: "{{ is_state(entity, desired) }}"
+                timeout: "{{ confirm_timeout }}"
+            until:
+              - "{{ is_state(entity, desired) or repeat.index >= max_attempts }}"
+        - if: "{{ not is_state(entity, desired) }}"
+          then:
+            - action: persistent_notification.create
+              data:
+                notification_id: "{{ this.entity_id }}"
+                title: Command failed
+                message: "restoring {{ entity }} to {{ desired }} failed after {{ max_attempts | int }} attempts"
+            - action: logbook.log
+              data:
+                name: "{{ this.attributes.friendly_name }}"
+                message: "restoring to {{ desired }} failed after {{ max_attempts | int }} attempts"
+                entity_id: "{{ entity }}"
