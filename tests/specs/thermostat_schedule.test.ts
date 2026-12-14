@@ -81,6 +81,18 @@ test("changing the preset by hand activates manual mode", async () => {
   await expectStateFor(main.thermostat, preset("eco"), 2_000);
 });
 
+test("choosing the none preset by hand activates manual mode", async () => {
+  await setPreset(main.thermostat, "none");
+  await waitForState(main.manual, isOn, 3_000);
+  await expectStateFor(main.thermostat, preset("none"), 2_000);
+});
+
+test("setting the temperature by hand activates manual mode", async () => {
+  await callService("climate", "set_temperature", { entity_id: main.thermostat, temperature: 23 });
+  await waitForState(main.manual, isOn, 3_000);
+  await expectStateFor(main.thermostat, (s) => preset("none")(s) && s.attributes.temperature === 23, 2_000);
+});
+
 test("setting the preset by hand to the expected value keeps automatic mode", async () => {
   await withAutomationDisabled(main.automation, () => setPreset(main.thermostat, "none"));
   await setPreset(main.thermostat, "sleep");
